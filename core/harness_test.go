@@ -57,6 +57,8 @@ type acct struct {
 	InviteRequest string    `json:"invite_request"`
 	IP            string    `json:"ip,omitempty"`
 	Suspended     bool      `json:"suspended"`
+	Disabled      bool      `json:"disabled"`
+	Confirmed     *bool     `json:"confirmed,omitempty"`
 }
 
 type instance struct {

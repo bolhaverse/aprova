@@ -87,7 +87,8 @@ and privacy tests; each module has `TestContract` plus app-specific tests agains
 A change that weakens one of these is a bug, even if no test catches it yet.
 1. **No data about accounts that aren't pending.** A module's credentials can read any account, so
    `buildRequest` copies username, e-mail and reason only while `rv.Pending`, and unknown ids stay
-   unknown (`act` only marks gone what aprova already knows). Guarded by `TestNoDataAboutAccountsThatArentPending`,
+   unknown (`act` only marks gone what aprova already knows). `module.SignInCheck` reads an account right after
+   aprova approved it, and returns only the `module.Block…` codes (`TestApprovalChecksSignIn`). Guarded by `TestNoDataAboutAccountsThatArentPending`,
    `TestDecidedElsewhereIsGone`.
 2. **Ids from URLs never reach an app unchecked.** Each module validates the id against its own
    pattern before any request (and checks values the app returns before putting them in a path).

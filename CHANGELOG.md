@@ -3,6 +3,19 @@
 All notable changes to aprova. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/aprova:<version>-<build>`.
 
+## 0.33.0 — 2026-12-27
+
+### Added
+- After an approval, aprova reads the account again and checks that the person can sign in: e-mail
+  confirmed, approved, not disabled, not suspended (Mastodon). The panel says what is missing, the log
+  has a `sign_in_check` line, and the API answers with `sign_in_blocks`.
+- A Mastodon request shows "E-mail not confirmed" before the decision.
+- `{{.Unconfirmed}}` in `approve_subject` and `approve_body`: true when the person still has to confirm
+  their e-mail. A text of your own needs it to stop saying "you can sign in now"; the built-in text has it.
+
+### Changed
+- The approval e-mail is not sent when the app still blocks the account for something the person can't solve.
+
 ## 0.32.0 — 2026-12-22
 
 ### Added

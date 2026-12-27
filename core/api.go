@@ -243,7 +243,11 @@ func (s *Server) apiRoutes(mux *http.ServeMux) *gapi.Router {
 			apiError(w, http.StatusUnprocessableEntity, out.formError)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"version": Version, "result": out.done})
+		res := map[string]any{"version": Version, "result": out.done}
+		if len(out.blocks) > 0 {
+			res["sign_in_blocks"] = out.blocks
+		}
+		writeJSON(w, http.StatusOK, res)
 	})
 	// Fix the text of one's own comment: {"body": "..."}.
 	handle("PATCH /requests/{service}/{id}/comments/{comment}", func(w http.ResponseWriter, r *http.Request, sess session) {

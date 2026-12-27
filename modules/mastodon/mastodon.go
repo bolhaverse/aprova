@@ -86,6 +86,7 @@ type adminAccount struct {
 	Email         string    `json:"email"`
 	CreatedAt     time.Time `json:"created_at"`
 	Approved      bool      `json:"approved"`
+	Confirmed     *bool     `json:"confirmed,omitempty"` // the e-mail; nil when the instance does not say
 	InviteRequest string    `json:"invite_request"`
 	Domain        *string   `json:"domain"` // null for local accounts
 	IP            string    `json:"ip"`
@@ -139,7 +140,11 @@ func (a adminAccount) status() string {
 func (a adminAccount) pending() bool { return a.Domain == nil && !a.Approved }
 
 func (a adminAccount) request() module.Request {
-	return module.Request{ID: a.ID, Username: a.Username, Email: a.Email, Reason: a.InviteRequest, Created: a.CreatedAt, IP: a.signUpIP()}
+	r := module.Request{ID: a.ID, Username: a.Username, Email: a.Email, Reason: a.InviteRequest, Created: a.CreatedAt, IP: a.signUpIP()}
+	if a.Confirmed != nil {
+		r.Checks = append(r.Checks, module.Check{Name: "email_verified", OK: *a.Confirmed})
+	}
+	return r
 }
 
 func (m *mastodon) do(ctx context.Context, token, method, url string) (*http.Response, error) {
@@ -200,29 +205,65 @@ func (m *mastodon) Pending(ctx context.Context, a module.Actor) ([]module.Reques
 	return out, nil
 }
 
+// account reads one account; id was checked against idPattern.
+func (m *mastodon) account(ctx context.Context, a module.Actor, id string) (adminAccount, error) {
+	var it adminAccount
+	token, err := m.tokenFor(a)
+	if err != nil {
+		return it, err
+	}
+	resp, err := m.do(ctx, token, http.MethodGet, m.base+"/api/v1/admin/accounts/"+id)
+	if err != nil {
+		return it, err
+	}
+	defer resp.Body.Close()
+	if err := status(resp); err != nil {
+		return it, err
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, responseLimit)).Decode(&it)
+	return it, err
+}
+
 func (m *mastodon) Get(ctx context.Context, a module.Actor, id string) (module.Request, bool, error) {
 	if !idPattern.MatchString(id) {
 		return module.Request{}, false, nil
 	}
-	token, err := m.tokenFor(a)
-	if err != nil {
-		return module.Request{}, false, err
-	}
-	resp, err := m.do(ctx, token, http.MethodGet, m.base+"/api/v1/admin/accounts/"+id)
-	if err != nil {
-		return module.Request{}, false, err
-	}
-	defer resp.Body.Close()
-	if err := status(resp); errors.Is(err, module.ErrGone) {
+	it, err := m.account(ctx, a, id)
+	if errors.Is(err, module.ErrGone) {
 		return module.Request{}, false, nil
 	} else if err != nil {
 		return module.Request{}, false, err
 	}
-	var it adminAccount
-	if err := json.NewDecoder(io.LimitReader(resp.Body, responseLimit)).Decode(&it); err != nil {
-		return module.Request{}, false, err
-	}
 	return it.request(), it.pending(), nil
+}
+
+// SignInBlocks reads the account again. The instance asks for both the approval and a
+// confirmed e-mail, and has no API to confirm the e-mail for the person.
+func (m *mastodon) SignInBlocks(ctx context.Context, a module.Actor, id string) ([]string, error) {
+	if !idPattern.MatchString(id) {
+		return nil, module.ErrGone
+	}
+	it, err := m.account(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	if it.ID != id || it.Domain != nil {
+		return nil, errors.New("mastodon: the instance answered about another account")
+	}
+	var out []string
+	if it.Confirmed != nil && !*it.Confirmed {
+		out = append(out, module.BlockEmail)
+	}
+	if !it.Approved {
+		out = append(out, module.BlockApproval)
+	}
+	if it.Disabled {
+		out = append(out, module.BlockDisabled)
+	}
+	if it.Suspended {
+		out = append(out, module.BlockSuspended)
+	}
+	return out, nil
 }
 
 func (m *mastodon) act(ctx context.Context, a module.Actor, id, action string) error {

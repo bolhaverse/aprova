@@ -162,7 +162,13 @@ paths:
               schema:
                 type: object
                 required: [version, result]
-                properties: { version: { type: string }, result: { type: string } }
+                properties:
+                  version: { type: string }
+                  result: { type: string }
+                  sign_in_blocks:
+                    description: "Only after an approval, when the app still keeps the person from signing in."
+                    type: array
+                    items: { type: string, enum: [email_unconfirmed, not_approved, disabled, suspended] }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }

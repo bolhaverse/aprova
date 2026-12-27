@@ -249,6 +249,8 @@ type outcome struct {
 	notify    string // Mattermost text, sent after the commit
 	mailTo    string // send the applicant an e-mail after the commit
 	mailKind  string // "reject" or "approve"
+	// blocks is what still keeps the approved person from signing in (module.Block…).
+	blocks []string
 	// ask is the question to the applicant, sent after the commit: its asked row, the
 	// comment and the waiting state are in the database before the applicant can answer.
 	ask *Message
@@ -265,6 +267,46 @@ func (s *Server) approved(svc *service, q module.Request) outcome {
 		out.mailTo, out.mailKind = q.Email, "approve"
 	}
 	return out
+}
+
+// flash is the message on the panel: an approval says when the person can't sign in yet.
+func (o outcome) flash() string {
+	switch {
+	case o.done != "approved" || len(o.blocks) == 0:
+		return o.done
+	case o.onlyEmail():
+		return "approved_unconfirmed"
+	}
+	return "approved_blocked"
+}
+
+// onlyEmail: the person can solve what is left, with the app's confirmation link.
+func (o outcome) onlyEmail() bool { return len(o.blocks) == 1 && o.blocks[0] == module.BlockEmail }
+
+// checkSignIn asks the app, right after an approval, whether the person can sign in, and
+// logs the answer. Something the person can't solve holds the approval e-mail, which
+// would tell them to sign in. An app that can't be asked changes nothing.
+func (s *Server) checkSignIn(ctx context.Context, sess session, svc *service, q module.Request, out *outcome) {
+	c, ok := svc.mod.(module.SignInCheck)
+	if !ok || out.done != "approved" {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	blocks, err := c.SignInBlocks(cctx, actorFor(sess, svc), q.ID)
+	cancel()
+	result := "ok"
+	switch {
+	case err != nil:
+		log.Printf("sign-in check %s: %v", svc.id, err)
+		result = "failed"
+	case len(blocks) > 0:
+		out.blocks, result = blocks, "blocked"
+		if !out.onlyEmail() {
+			out.mailTo, out.mailKind = "", ""
+		}
+	}
+	s.auditAlone(ctx, auditEntry{Actor: sess.Who, ActorAcct: sess.Acct, Profile: svc.profile.id, Service: svc.id,
+		RequestID: q.ID, Username: q.Username, Action: "sign_in_check", Detail: strings.Join(blocks, ", "), Result: result, Via: sess.via()})
 }
 
 func (s *Server) handleAct(kind string) authed {
@@ -293,7 +335,7 @@ func (s *Server) handleAct(kind string) authed {
 			// Back to the form, where the message shows next to the field.
 			http.Redirect(w, r, back+"?error="+url.QueryEscape(out.formError)+"#review", http.StatusSeeOther)
 		case out.done == "approved" || out.done == "rejected" || out.done == "mail_failed" || out.done == "no_mail":
-			http.Redirect(w, r, "/queue?done="+out.done, http.StatusSeeOther)
+			http.Redirect(w, r, "/queue?done="+out.flash(), http.StatusSeeOther)
 		default:
 			http.Redirect(w, r, back+"?done="+out.done, http.StatusSeeOther)
 		}
@@ -734,8 +776,10 @@ func (s *Server) after(ctx context.Context, sess session, svc *service, q module
 	if out.ask != nil {
 		s.sendQuestion(ctx, sess, svc, q, out)
 	}
+	s.checkSignIn(ctx, sess, svc, q, out)
 	if out.mailTo != "" {
-		m, err := applicantMail(svc.profile, out.mailKind, mailData{Username: q.Username, Service: svc.cfg.Name, URL: svc.cfg.publicURL()}, out.mailTo)
+		m, err := applicantMail(svc.profile, out.mailKind, mailData{Username: q.Username, Service: svc.cfg.Name, URL: svc.cfg.publicURL(),
+			Unconfirmed: slices.Contains(out.blocks, module.BlockEmail)}, out.mailTo)
 		if err == nil {
 			mctx, cancel := context.WithTimeout(ctx, time.Minute)
 			err = s.mailer.Send(mctx, m)

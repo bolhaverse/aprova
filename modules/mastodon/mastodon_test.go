@@ -240,3 +240,45 @@ func TestSameIPCountsOnly(t *testing.T) {
 		t.Errorf("a bad id or IP reached the instance: %s", asked)
 	}
 }
+
+func TestSignInBlocks(t *testing.T) {
+	f, srv := newFake(t, "mod-token")
+	m, _ := New(module.Config{URL: srv.URL, Auth: "moderator", Client: srv.Client()})
+	c, a := m.(module.SignInCheck), module.Actor{Token: "mod-token"}
+	yes, no, far := true, false, "remote.example"
+	for name, tc := range map[string]struct {
+		acct adminAccount
+		want string
+	}{
+		"ready":       {adminAccount{Approved: true, Confirmed: &yes}, ""},
+		"silent app":  {adminAccount{Approved: true}, ""},
+		"unconfirmed": {adminAccount{Approved: true, Confirmed: &no}, "email_unconfirmed"},
+		"all":         {adminAccount{Confirmed: &no, Disabled: true, Suspended: true}, "email_unconfirmed not_approved disabled suspended"},
+	} {
+		tc.acct.ID = "7"
+		f.accounts["7"] = &tc.acct
+		got, err := c.SignInBlocks(t.Context(), a, "7")
+		if err != nil || strings.Join(got, " ") != tc.want {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+	f.accounts["7"] = &adminAccount{ID: "7", Approved: true, Domain: &far}
+	if _, err := c.SignInBlocks(t.Context(), a, "7"); err == nil {
+		t.Error("a remote account was checked")
+	}
+	before := f.calls
+	if _, err := c.SignInBlocks(t.Context(), a, "../7"); !errors.Is(err, module.ErrGone) || f.calls != before {
+		t.Errorf("bad id: %v", err)
+	}
+}
+
+func TestPendingShowsUnconfirmedEmail(t *testing.T) {
+	f, srv := newFake(t, "mod-token")
+	no := false
+	f.accounts["7"] = &adminAccount{ID: "7", Username: "ana", Confirmed: &no}
+	m, _ := New(module.Config{URL: srv.URL, Auth: "moderator", Client: srv.Client()})
+	r, pending, err := m.Get(t.Context(), module.Actor{Token: "mod-token"}, "7")
+	if err != nil || !pending || len(r.Checks) != 1 || r.Checks[0].Name != "email_verified" || r.Checks[0].OK {
+		t.Errorf("%+v %v %v", r, pending, err)
+	}
+}

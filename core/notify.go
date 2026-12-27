@@ -148,6 +148,9 @@ type mailData struct {
 	Service  string
 	URL      string // the service's address, for "sign in at"
 	Question string
+	// Unconfirmed, in the approval e-mail: the app still waits for the person to open its
+	// confirmation link, so they can't sign in yet.
+	Unconfirmed bool
 }
 
 func render(tmpl string, d mailData) (string, error) {

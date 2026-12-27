@@ -35,6 +35,23 @@ type SameIP interface {
 	SameIP(ctx context.Context, a Actor, id, ip string) (IPMatches, error)
 }
 
+// What still keeps an approved person from signing in, as SignInCheck reports it.
+const (
+	BlockEmail     = "email_unconfirmed" // the person must open the app's confirmation link
+	BlockApproval  = "not_approved"
+	BlockDisabled  = "disabled"
+	BlockSuspended = "suspended"
+)
+
+// SignInCheck is optional: a module whose app can tell whether an account can sign in.
+// The core calls it only right after approving that same account.
+type SignInCheck interface {
+	// SignInBlocks lists what still blocks the account id, as the constants above; none
+	// when it can sign in. It must return nothing else about the account: it is not a
+	// pending request anymore.
+	SignInBlocks(ctx context.Context, a Actor, id string) ([]string, error)
+}
+
 // IPMatches is what an app knows about other accounts at one IP.
 type IPMatches struct {
 	// Counts by status: suspended, disabled, silenced, pending, active.
