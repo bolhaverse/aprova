@@ -1,0 +1,19 @@
+{
+  "service": "main", "id": "12345", "pending": true,
+  "username": "ana", "email": "ana@example.org",
+  "checks": [
+    {"name": "bot_signal", "ok": true, "detail": ""},
+    {"name": "ip_shared", "ok": false, "detail": ""}
+  ],
+  "origin": {
+    "ip": "203.0.113.9", "place": "São Paulo, BR", "country": "BR",
+    "asn": "AS64500", "network": "Example Net", "hostname": "host.example.net",
+    "same_ip": {"suspended": 1, "active": 2}, "same_ip_seen": true
+  },
+  "reputation": [
+    {"provider": "sfs", "ip": {"listed": true, "reports": 84, "score": 95, "last": "2026-11-20"}, "email": {"listed": false}},
+    {"provider": "abuseipdb", "down": true}
+  ],
+  "breaches": [{"provider": "hibp", "count": 2, "oldest": "2016", "newest": "2021"}],
+  "domain": {"provider": "iptools", "domain": "example.org", "created": "1995-08-31", "age_days": 11440, "site": "active"}
+}

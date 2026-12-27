@@ -274,9 +274,9 @@ components:
         reputation: { type: array, description: "the IP and the e-mail in spam and abuse databases, one entry per source", items: { $ref: "#/components/schemas/Reputation" } }
         breaches: { type: array, description: "the e-mail in public breaches, one entry per source", items: { $ref: "#/components/schemas/Breach" } }
         domain: { $ref: "#/components/schemas/Domain" }
-        reviews: { type: [array, "null"], items: { type: object } }
-        tally: { type: object, description: "the votes that count, against the quorum" }
-        comments: { type: [array, "null"], items: { type: object } }
+        reviews: { type: [array, "null"], description: "the votes of the current round", items: { $ref: "#/components/schemas/Review" } }
+        tally: { $ref: "#/components/schemas/Tally" }
+        comments: { type: [array, "null"], items: { $ref: "#/components/schemas/Comment" } }
         my_vote: { type: string }
         can_review: { type: boolean }
         can_decide: { type: boolean }
@@ -286,6 +286,37 @@ components:
         silent_reject: { type: boolean }
         sends_welcome: { type: boolean }
         no_reason: { type: boolean, description: "the app's form asks for no reason" }
+    Review:
+      type: object
+      properties:
+        acct: { type: string }
+        role: { type: string }
+        verdict: { type: string, enum: [approve, reject, info] }
+        counts: { type: boolean, description: "an approval that counts toward the quorum" }
+    Tally:
+      type: object
+      description: "Where the request stands in its current round."
+      properties:
+        approvals: { type: integer, description: "that count toward the quorum" }
+        needed: { type: integer, description: "the quorum, the same for both directions" }
+        rejects: { type: integer, description: "any reviewer's; one blocks an automatic approval" }
+        reject_votes: { type: integer, description: "that count toward the reject quorum" }
+        infos: { type: integer }
+        conflict: { type: boolean, description: "approvals and rejects at once" }
+        blocked: { type: boolean, description: "a reject stops the automatic approval" }
+        checks_ok: { type: boolean }
+        failing: { type: [array, "null"], items: { type: string }, description: "required checks that failed or are missing" }
+    Comment:
+      type: object
+      properties:
+        id: { type: integer }
+        round: { type: integer }
+        author: { type: string }
+        kind: { type: string, description: "comment, review_approve, info_question, info_answer, escalate..." }
+        body: { type: string }
+        at: { type: string, format: date-time }
+        edited_at: { type: string, format: date-time }
+        mine: { type: boolean, description: "you wrote it and may edit it" }
     Origin:
       type: object
       description: "Where the sign-up came from; absent when the app doesn't record the IP. Place and network need lookups.ip_info in the configuration."

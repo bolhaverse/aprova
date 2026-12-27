@@ -343,6 +343,8 @@ func (s *Server) handleAPIDocs(w http.ResponseWriter, r *http.Request, sess sess
 		Scopes: []apidocs.Def{{Name: scopeRead, What: t["api_scope_read"]}, {Name: scopeAct, What: t["api_scope_act"], Title: t["api_scope_act_title"]}},
 		Examples: []apidocs.Example{
 			{Title: t["token_ex_queue"], Code: "TOKEN=aprova_…   # " + t["api_from_vault"] + "\nAPI=" + base + "/api/v1\ncurl -s -H \"Authorization: Bearer $TOKEN\" $API/queue"},
+			{Title: t["token_ex_request"], Code: "curl -s -H \"Authorization: Bearer $TOKEN\" $API/requests/SERVICE/ID"},
+			{Title: t["token_ex_answer"], Code: strings.TrimSpace(requestSample)},
 			{Title: t["token_ex_reject"], Code: "curl -s -X POST -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n  -d '{\"verdict\": \"reject\", \"body\": \"" + t["token_ex_reason"] + "\"}' $API/requests/SERVICE/ID/review"},
 		}})
 	if err != nil {

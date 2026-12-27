@@ -232,6 +232,21 @@ The API follows the same rules as the pages: you see only the profiles your role
 
 `down`, `info_down` and `same_ip_down` mean a source didn't answer, which is not a clean result. Reading a request asks those services, so open the ones you need instead of walking the whole queue; answers are kept for a day.
 
+Part of an answer ([the whole sample](core/request_sample.json); every field is in `/api/v1/openapi.json`):
+
+```json
+{
+  "origin": {
+    "ip": "203.0.113.9", "place": "São Paulo, BR", "asn": "AS64500", "network": "Example Net",
+    "same_ip": {"suspended": 1, "active": 2}, "same_ip_seen": true
+  },
+  "reputation": [
+    {"provider": "sfs", "ip": {"listed": true, "reports": 84, "score": 95, "last": "2026-11-20"}, "email": {"listed": false}},
+    {"provider": "abuseipdb", "down": true}
+  ]
+}
+```
+
 In the queue, each item has `status` (`new`, `reviewing`, `ready`, `blocked`, `awaiting`, `escalated`), `approvals`, `rejects`, `needed`, `flags` (failed checks), `stale` and `undeliverable` (the question e-mail bounced). The request view adds `can_review`, `can_decide`, `would_approve` / `would_reject` (your vote completes the quorum) and `my_vote`.
 
 ### Actions
@@ -272,6 +287,10 @@ curl -s -H "Authorization: Bearer $TOKEN" $API/queue
 curl -s -H "Authorization: Bearer $TOKEN" "$API/audit?limit=100&offset=100"   # the second page of 100
 curl -s -H "Authorization: Bearer $TOKEN" "$API/search?email=someone@example.org"
 curl -s -H "Authorization: Bearer $TOKEN" $API/requests/main/12345
+
+# the IP and its context, reputation, breaches, domain and checks of one pending request
+curl -s -H "Authorization: Bearer $TOKEN" $API/requests/main/12345 \
+  | jq '{origin, reputation, breaches, domain, checks}'
 
 # vote to approve
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ func TestAPISchemasMatchTheFields(t *testing.T) {
 	for name, v := range map[string]any{
 		"Item": itemView{}, "Request": requestView{}, "Origin": lookup.Origin{},
 		"Reputation": lookup.Rep{}, "Hit": lookup.Hit{}, "Breach": lookup.Breach{}, "Domain": lookup.Domain{},
+		"Review": reviewView{}, "Tally": tally{}, "Comment": comment{},
 	} {
 		props := doc.Components.Schemas[name].Properties
 		sent := map[string]bool{}
@@ -43,5 +45,18 @@ func TestAPISchemasMatchTheFields(t *testing.T) {
 				t.Errorf("%s: the document has %q, which is never sent", name, p)
 			}
 		}
+	}
+}
+
+// The sample on /api-docs has only fields the API sends.
+func TestRequestSample(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(requestSample))
+	dec.DisallowUnknownFields()
+	var rv requestView
+	if err := dec.Decode(&rv); err != nil {
+		t.Fatal(err)
+	}
+	if rv.Origin == nil || rv.Domain == nil || len(rv.Reputation) == 0 || len(rv.Breaches) == 0 || len(rv.Checks) == 0 {
+		t.Errorf("the sample lacks a lookup: %+v", rv)
 	}
 }

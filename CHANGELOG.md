@@ -8,10 +8,11 @@ published as `registry.gutocarvalho.net/images/aprova:<version>-<build>`.
 ### Added
 - `ip` in each request of `GET /api/v1/queue` and `/search`: the address the sign-up came from, when the
   app records it (Mastodon). Only the address: the lookups still run on one request at a time.
-- `/api-docs` describes the whole answer of `GET /api/v1/requests/{service}/{id}`. It already had the IP
-  with its place, network and reverse DNS (`origin`), the other accounts at it, and its reputation
-  (`reputation`), the e-mail in breaches (`breaches`), its domain (`domain`) and the automatic checks
-  (`checks`), but the document said only "object". A test now holds the document against the fields sent.
+- The contract (`/api/v1/openapi.json`) describes the whole answer of `GET /api/v1/requests/{service}/{id}`,
+  and `/api-docs` shows a sample. The answer already had the IP with its place, network and reverse DNS and
+  the other accounts at it (`origin`), its reputation (`reputation`), the e-mail in breaches (`breaches`),
+  its domain (`domain`) and the automatic checks (`checks`), but the document said only "object". A test
+  now holds the document against the fields sent.
 
 ## 0.34.0 — 2026-12-27
 

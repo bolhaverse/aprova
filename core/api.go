@@ -27,6 +27,12 @@ import (
 //go:embed openapi.yaml
 var openapiDoc []byte
 
+// requestSample is part of the answer of GET /requests/{service}/{id}, shown on /api-docs: the
+// page lists routes and parameters, not the fields of an answer. TestRequestSample holds it.
+//
+//go:embed request_sample.json
+var requestSample string
+
 // apiMessages: the standard error body is {"error": code, "message": text}. The codes are
 // aprova's own and stay as they were (clients read them); the text is for people.
 var apiMessages = map[string]string{
