@@ -38,7 +38,7 @@ A quorum of matching reviews (2 by default, a majority of a panel of three) deci
 
 | Module | App | Access |
 |---|---|---|
-| `mastodon` | Mastodon | The moderator's own token (admin scopes), or a service account's |
+| `mastodon` | Mastodon | The moderator's own token (admin scopes), or a service account's. After an approval it checks that the person can sign in. Confirming their e-mail needs `POST /api/v1/admin/accounts/:id/confirm`, which upstream Mastodon doesn't have: it is in the [bolha build](https://github.com/bolhaverse/mastodon-bolha-fork). Without it the approval still works, and the person opens Mastodon's own link |
 | `gitlab` | GitLab with admin approval of new users | Admin token: GitLab has nothing smaller. GitLab's reject e-mails the person, so the module rejects by deleting the user right after checking it is still pending (no hard delete: if it was approved meanwhile, its contributions go to the ghost user). It only calls list, read, approve and that delete, and a test fails if it calls anything else |
 | `lemmy` | Lemmy with "require application" (tested on 0.19) | JWT of a dedicated admin account. Lemmy always e-mails a denied applicant, so the module rejects by purging the applicant instead (no e-mail; Lemmy wipes the profile, posts and e-mail and keeps the name deleted and banned; the application stays undecided there, so aprova treats a deleted applicant as decided), and only an account whose application is undecided and that was never accepted or made admin. No reason is sent, the modlog is public. Approving still gets Lemmy's welcome |
 | `forgejo` | Forgejo with manual confirmation of new accounts (`REGISTER_MANUAL_CONFIRM`) | Site admin token (`read:admin`, `write:admin`, `read:user`). Approving activates the account; rejecting deletes it (purge), only if it is still inactive and never signed in. Forgejo sends no e-mail either way. A test fails if the module calls anything but these user paths |
@@ -237,7 +237,7 @@ In the queue, each item has `status` (`new`, `reviewing`, `ready`, `blocked`, `a
 | `comment` | reviewers | `body` is required |
 | `answer` | reviewers | The applicant's answer pasted from the mailbox, while the request waits for one; `body` is required |
 
-A success answers `200` with `{"result": "..."}`: `reviewed`, `asked`, `approved`, `rejected`, `escalated`, `deescalated`, `commented`, `answered`, `edited`, or `already` (decided before) and `gone` (no longer pending in the app).
+A success answers `200` with `{"result": "..."}`: `reviewed`, `asked`, `approved`, `rejected`, `escalated`, `deescalated`, `commented`, `answered`, `edited`, or `already` (decided before) and `gone` (no longer pending in the app). When an approval leaves the person unable to sign in, `sign_in_blocks` lists why.
 
 ### Errors
 
@@ -301,6 +301,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 - **Notices:** a digest of pending sign-ups and escalations, by Mattermost webhook and/or direct messages from a bot account on the instance. Both off unless configured; each moderator can turn the bot's messages off in the panel. The bot's recipients can be listed by name or by role on the instance (`recipient_role_ids`, looked up with an `admin:read:accounts` token), and `digest_hours` keeps its digest to a few fixed hours a day. Messages never carry e-mails or reasons.
 - **Rejection:** with an internal reason. The applicant always gets aprova's standard, configurable message (`reject_subject` / `reject_body`), never the reason. Modules reject without messaging the applicant wherever the app allows it, so aprova is the only voice.
 - **Approval e-mail:** optional (`mail.approve`). Once approved, the person also gets aprova's own message, besides the app's: where to sign in and whatever the community wants to point to (rules, conduct, other services).
+- **Can they sign in?** (Mastodon) Right after an approval, aprova reads the account again and tells the moderator what still keeps the person out: an e-mail not confirmed, or an account that is disabled or suspended. In those last two cases the approval e-mail is not sent. Both steps are in the decision log (`sign_in_check`, `confirm_email`).
+- **No second e-mail to confirm:** (Mastodon, with the endpoint described in [Modules](#modules)) when the applicant answered the welcome or a question, and everything aprova sent went to the address the account has now, that address is already proven, so aprova confirms it in the app together with the approval. Otherwise the person still opens the app's link, and the approval e-mail can say so with `{{if .Unconfirmed}}` (see [`config.example.yaml`](config.example.yaml)).
 - **Profiles:** group services and say which roles approve, bulk reject and decide escalated requests.
 - **API first:** everything the pages do is in the JSON API, with an aprova token made on the "API token" page.
 - Decision log, Portuguese and English.
@@ -393,7 +395,7 @@ Recipes:
 
 ## Writing a module
 
-A module is a package under `modules/` that implements `module.Module` (`Pending`, `Get`, `Approve`, `Reject`, `Caps`) and registers itself in `init`. Add a file to `modules/all` that imports it behind a `no_<name>` build tag. Its tests must pass `moduletest.Run`, the contract every module meets: pending is checked before acting, nothing is approved twice, a request that disappeared is `ErrGone`, and bad ids never reach the app. Use the app's official API; never write to its database. [`AGENTS.md`](AGENTS.md) walks through the whole change. An app with no approval API is a **recipe** for [the agent](#the-agent), not a module.
+A module is a package under `modules/` that implements `module.Module` (`Pending`, `Get`, `Approve`, `Reject`, `Caps`) and registers itself in `init`. Add a file to `modules/all` that imports it behind a `no_<name>` build tag. Its tests must pass `moduletest.Run`, the contract every module meets: pending is checked before acting, nothing is approved twice, a request that disappeared is `ErrGone`, and bad ids never reach the app. Two interfaces are optional: `SignInCheck` (can the approved person sign in?) and `EmailConfirmer` (mark their e-mail as confirmed). Use the app's official API; never write to its database. [`AGENTS.md`](AGENTS.md) walks through the whole change. An app with no approval API is a **recipe** for [the agent](#the-agent), not a module.
 
 ## Bot account
 
