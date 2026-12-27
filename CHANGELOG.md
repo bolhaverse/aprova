@@ -3,6 +3,16 @@
 All notable changes to aprova. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/aprova:<version>-<build>`.
 
+## 0.35.0 — 2026-12-27
+
+### Added
+- `ip` in each request of `GET /api/v1/queue` and `/search`: the address the sign-up came from, when the
+  app records it (Mastodon). Only the address: the lookups still run on one request at a time.
+- `/api-docs` describes the whole answer of `GET /api/v1/requests/{service}/{id}`. It already had the IP
+  with its place, network and reverse DNS (`origin`), the other accounts at it, and its reputation
+  (`reputation`), the e-mail in breaches (`breaches`), its domain (`domain`) and the automatic checks
+  (`checks`), but the document said only "object". A test now holds the document against the fields sent.
+
 ## 0.34.0 — 2026-12-27
 
 ### Added

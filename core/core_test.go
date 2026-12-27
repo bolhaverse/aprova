@@ -867,6 +867,13 @@ func TestOriginOfAPendingRequest(t *testing.T) {
 	if s := fmtAny(out); !strings.Contains(s, `"same_ip":{"active":1,"suspended":1}`) || strings.Contains(s, "spammer-name") {
 		t.Errorf("api: %s", s)
 	}
+	// The queue and the search carry the address alone: the lookups run on the request only.
+	for _, path := range []string{"/api/v1/queue", "/api/v1/search?email=ana@example.org"} {
+		_, out := api(t, w, p1.apiToken(), http.MethodGet, path, nil)
+		if s := fmtAny(out); !strings.Contains(s, `"ip":"177.38.10.7"`) || strings.Contains(s, "same_ip") {
+			t.Errorf("%s: %s", path, s)
+		}
+	}
 	// Shown, never required: the failed ip_shared check doesn't block the quorum.
 	if s := fmtAny(out); !strings.Contains(s, `"chec`) || strings.Contains(s, `"checks_ok":false`) {
 		t.Errorf("tally: %s", s)
@@ -877,6 +884,10 @@ func TestOriginOfAPendingRequest(t *testing.T) {
 	_, out = api(t, w, sabia.apiToken(), http.MethodGet, "/api/v1/requests/bolha-us/"+id, nil)
 	if s := fmtAny(out); strings.Contains(s, "177.38.10.7") || strings.Contains(s, "origin") {
 		t.Errorf("a decided request shows its origin: %s", s)
+	}
+	_, out = api(t, w, sabia.apiToken(), http.MethodGet, "/api/v1/queue", nil)
+	if s := fmtAny(out); strings.Contains(s, "177.38.10.7") {
+		t.Errorf("the queue shows the IP of a decided request: %s", s)
 	}
 }
 

@@ -543,6 +543,7 @@ type itemView struct {
 	ID            string    `json:"id"`
 	Username      string    `json:"username"`
 	Email         string    `json:"email"`
+	IP            string    `json:"ip,omitempty"` // where the sign-up came from, when the app records it
 	Reason        string    `json:"reason"`
 	Created       string    `json:"created"`
 	CreatedAt     time.Time `json:"-"`
@@ -745,7 +746,7 @@ func (s *Server) serviceQueue(ctx context.Context, sess session, svc *service, d
 	for _, q := range reqs {
 		st := states[q.ID]
 		c := counts[q.ID]
-		it := itemView{Service: svc.id, ID: q.ID, Username: q.Username, Email: q.Email, Reason: q.Reason, Created: q.Created.In(s.cfg.loc).Format(date), CreatedAt: q.Created,
+		it := itemView{Service: svc.id, ID: q.ID, Username: q.Username, Email: q.Email, IP: q.IP, Reason: q.Reason, Created: q.Created.In(s.cfg.loc).Format(date), CreatedAt: q.Created,
 			Approvals: c[0], Rejects: c[1], Needed: svc.profile.Review.Quorum}
 		it.CanBulk = sv.CanBulk && svc.profile.canDecide(sess.Role, st.Escalated)
 		it.Undeliverable = st.Undeliverable

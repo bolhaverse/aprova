@@ -127,8 +127,9 @@ paths:
     get:
       tags: [requests]
       summary: "One request: checks, votes, discussion, lookups and what you can do."
+      description: "The lookups (origin, reputation, breaches, domain) run when a pending request is read, within 3 seconds, and are kept in memory for a day. Each depends on the installation's configuration, and none is returned once the request is decided. A source that didn't answer comes with down (info_down, same_ip_down in origin): that is not a clean result."
       responses:
-        "200": { description: The request., content: { application/json: { schema: { type: object } } } }
+        "200": { description: The request., content: { application/json: { schema: { $ref: "#/components/schemas/Request" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/requests/{service}/{id}/{action}:
@@ -239,6 +240,7 @@ components:
         id: { type: string }
         username: { type: string }
         email: { type: string }
+        ip: { type: string, description: "the public address the sign-up came from; absent when the app doesn't record it. Its context (place, network, reputation) is in GET /requests/{service}/{id}" }
         reason: { type: string }
         created: { type: string, format: date-time }
         status: { type: string, description: "new, reviewing, ready, blocked, awaiting, escalated" }
@@ -248,6 +250,128 @@ components:
         stale: { type: boolean }
         flags: { type: [array, "null"], items: { type: string } }
         undeliverable: { type: boolean }
+        can_bulk: { type: boolean, description: "you may reject it in bulk on the panel" }
+    Request:
+      type: object
+      required: [service, id, pending]
+      properties:
+        service: { type: string }
+        service_name: { type: string }
+        id: { type: string }
+        pending: { type: boolean, description: "false once decided: the e-mail, the reason, the checks and the lookups are gone" }
+        username: { type: string }
+        email: { type: string }
+        reason: { type: string }
+        created: { type: string }
+        round: { type: integer }
+        escalated: { type: boolean }
+        awaiting: { type: string, description: "since when an answer is awaited; empty when none is" }
+        undeliverable: { type: boolean, description: "the question e-mail bounced" }
+        decision: { type: string }
+        decided_by: { type: string }
+        checks: { type: [array, "null"], description: "the automatic checks: bot_signal, disposable_email, reason_given, ip_shared (another account at the IP was suspended, disabled or limited) and those the app's module adds (email_verified on Mastodon); ok false is a failed one", items: { type: object, properties: { name: { type: string }, ok: { type: boolean }, detail: { type: string } } } }
+        origin: { $ref: "#/components/schemas/Origin" }
+        reputation: { type: array, description: "the IP and the e-mail in spam and abuse databases, one entry per source", items: { $ref: "#/components/schemas/Reputation" } }
+        breaches: { type: array, description: "the e-mail in public breaches, one entry per source", items: { $ref: "#/components/schemas/Breach" } }
+        domain: { $ref: "#/components/schemas/Domain" }
+        reviews: { type: [array, "null"], items: { type: object } }
+        tally: { type: object, description: "the votes that count, against the quorum" }
+        comments: { type: [array, "null"], items: { type: object } }
+        my_vote: { type: string }
+        can_review: { type: boolean }
+        can_decide: { type: boolean }
+        can_deescalate: { type: boolean }
+        would_approve: { type: boolean, description: "your approval completes the quorum" }
+        would_reject: { type: boolean, description: "your rejection completes the quorum" }
+        silent_reject: { type: boolean }
+        sends_welcome: { type: boolean }
+        no_reason: { type: boolean, description: "the app's form asks for no reason" }
+    Origin:
+      type: object
+      description: "Where the sign-up came from; absent when the app doesn't record the IP. Place and network need lookups.ip_info in the configuration."
+      required: [ip, same_ip_seen]
+      properties:
+        ip: { type: string }
+        hostname: { type: string, description: "reverse DNS" }
+        place: { type: string, description: "city, region, country" }
+        country: { type: string }
+        timezone: { type: string }
+        asn: { type: string }
+        network: { type: string, description: "the network's name" }
+        route: { type: string, description: "the announced prefix" }
+        info_url: { type: string }
+        info_host: { type: string }
+        info_down: { type: boolean, description: "the ip-info service didn't answer" }
+        same_ip: { type: object, additionalProperties: { type: integer }, description: "other accounts the instance saw at this IP, counted by status (suspended, disabled, silenced, pending, active); never who they are" }
+        same_ip_seen: { type: boolean, description: "the instance answered; without it an absent same_ip says nothing" }
+        same_ip_more: { type: boolean, description: "there are more accounts than were counted" }
+        same_ip_down: { type: boolean }
+        same_ip_url: { type: string, description: "the instance's own admin search for the IP" }
+        instance: { type: string }
+    Reputation:
+      type: object
+      required: [provider]
+      properties:
+        provider: { type: string, description: "sfs, abuseipdb or cleantalk" }
+        off: { type: boolean, description: "listed in the configuration, without its key" }
+        down: { type: boolean, description: "no answer" }
+        ip: { $ref: "#/components/schemas/Hit" }
+        email: { $ref: "#/components/schemas/Hit" }
+        usage: { type: string, description: "AbuseIPDB's usage type, such as Data Center/Web Hosting/Transit" }
+        tor: { type: boolean, description: "a Tor exit" }
+        network: { type: string, description: "CleanTalk's network type: hosting, paid_vpn or public" }
+    Hit:
+      type: object
+      required: [listed]
+      properties:
+        listed: { type: boolean }
+        reports: { type: integer }
+        reporters: { type: integer, description: "distinct reporters, AbuseIPDB only" }
+        score: { type: integer, description: "the source's confidence, 0-100" }
+        last: { type: string, description: "the last report, YYYY-MM-DD" }
+        disposable: { type: boolean, description: "a throwaway e-mail service" }
+    Domain:
+      type: object
+      description: "The e-mail's domain: registration, hosting and site."
+      required: [provider, domain]
+      properties:
+        provider: { type: string }
+        domain: { type: string }
+        registrable: { type: string, description: "the registered name (mail.uol.com.br: uol.com.br)" }
+        common: { type: boolean, description: "a big e-mail provider: not looked up" }
+        down: { type: boolean, description: "no answer" }
+        unregistered: { type: boolean, description: "the registry itself said it does not exist" }
+        unknown: { type: boolean, description: "nothing reliable about the registration" }
+        stale: { type: boolean, description: "the registry is down: its last answer" }
+        created: { type: string, description: "YYYY-MM-DD" }
+        age_days: { type: integer }
+        registrar: { type: string }
+        registrar_country: { type: string }
+        registrant_country: { type: string }
+        status: { type: array, items: { type: string } }
+        abuse_name: { type: string }
+        abuse_email: { type: string }
+        abuse_phone: { type: string }
+        ip: { type: string, description: "where the domain is hosted, not the applicant's address" }
+        country: { type: string }
+        asn: { type: string }
+        network: { type: string }
+        info_url: { type: string }
+        info_host: { type: string }
+        site: { type: string, description: "what answers on it: active, parked, redirect or none; absent when unknown" }
+        site_status: { type: integer, description: "the 3xx code, for a redirect" }
+        title: { type: string }
+    Breach:
+      type: object
+      required: [provider, count]
+      properties:
+        provider: { type: string, description: "hibp or xon" }
+        off: { type: boolean }
+        down: { type: boolean }
+        count: { type: integer }
+        names: { type: array, items: { type: string } }
+        oldest: { type: string }
+        newest: { type: string }
     Profile:
       type: object
       properties:

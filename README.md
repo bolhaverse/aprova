@@ -214,7 +214,7 @@ The API follows the same rules as the pages: you see only the profiles your role
 | `GET /api/v1/me` | Account, role, the instance you signed in with, visible profiles, modules |
 | `GET /api/v1/queue` | Pending requests per profile and service, with counts by status; paged (below) |
 | `GET /api/v1/search?email=` | Pending requests with that e-mail, in every visible service; paged |
-| `GET /api/v1/requests/{service}/{id}` | One request: checks, reviews, tally, discussion, what you may do |
+| `GET /api/v1/requests/{service}/{id}` | One request: checks, reviews, tally, discussion, what you may do and, while it is pending, the lookups (below) |
 | `POST /api/v1/requests/{service}/{id}/{action}` | An action (below); JSON body `{"verdict": "...", "body": "..."}` |
 | `PATCH /api/v1/requests/{service}/{id}/comments/{comment}` | Fix the text of one of your own comments; JSON body `{"body": "..."}` |
 | `GET /api/v1/audit` | Decision log of the visible profiles, newest first; paged; `via` is `api:<token id>` for an action taken with a token, empty from the panel |
@@ -222,6 +222,15 @@ The API follows the same rules as the pages: you see only the profiles your role
 `{service}` is the service id from the configuration (`services:` keys; in the queue, `profiles[].services[].id`) and `{id}` is the request id in that app (`items[].id`).
 
 **Lists come a page at a time.** `/queue`, `/search` and `/audit` take `?limit=` (1–200, default 50) and `?offset=` (0–1,000,000, default 0) and answer `total`, `limit` and `offset` next to the list (`profiles`, `requests`, `entries`); anything out of range is `400 bad_parameter`. In the queue the requests are read in order (profile, service, oldest first) and cut there: each profile's `counts` and each service's `total` are over the whole queue, while `items` hold only the page. To read everything, ask again with `offset` + `limit` until `offset` reaches `total`.
+
+**The IP and its context.** Where the app records it (Mastodon), each request in `/queue` and `/search` has `ip`, the address alone. The context is in the request view, while it is pending, for the lookups the installation turned on:
+
+- `origin`: `ip`, `place`, `country`, `timezone`, `asn`, `network`, `route`, `hostname`, and `same_ip`, the other accounts the instance saw there, counted by status;
+- `reputation`: one entry per source, with `ip` and `email` (`listed`, `reports`, `score`, `last`), `usage`, `network` and `tor`;
+- `breaches`, the e-mail in public breaches, and `domain`, its registration, age, hosting and site;
+- `checks`, the automatic checks (`name`, `ok`, `detail`): `bot_signal`, `disposable_email`, `reason_given`, `ip_shared`, `email_verified`.
+
+`down`, `info_down` and `same_ip_down` mean a source didn't answer, which is not a clean result. Reading a request asks those services, so open the ones you need instead of walking the whole queue; answers are kept for a day.
 
 In the queue, each item has `status` (`new`, `reviewing`, `ready`, `blocked`, `awaiting`, `escalated`), `approvals`, `rejects`, `needed`, `flags` (failed checks), `stale` and `undeliverable` (the question e-mail bounced). The request view adds `can_review`, `can_decide`, `would_approve` / `would_reject` (your vote completes the quorum) and `my_vote`.
 
