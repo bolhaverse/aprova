@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -62,6 +63,65 @@ func TestApprovalChecksSignIn(t *testing.T) {
 			}
 			if name == "unconfirmed" && strings.Contains(got[0].Body, "You can sign in now") {
 				t.Error("told to sign in with an unconfirmed e-mail")
+			}
+		})
+	}
+}
+
+// The e-mail is confirmed for a person who answered from it, and for nobody else.
+func TestApprovalConfirmsAProvedEmail(t *testing.T) {
+	for name, tc := range map[string]struct {
+		from      string // who answers; "" for nobody
+		pasted    bool   // a moderator records the answer by hand
+		moveTo    string // the applicant changes address after answering
+		upstream  bool   // the instance has no confirm in the API
+		confirmed bool
+	}{
+		"answered":        {from: "ana@example.org", confirmed: true},
+		"silent":          {},
+		"someone else":    {from: "eve@example.org"},
+		"pasted":          {pasted: true},
+		"address changed": {from: "ana@example.org", moveTo: "victim@example.org"},
+		"upstream":        {from: "ana@example.org", upstream: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, ctx, id, no := newWorld(t), context.Background(), uniq(), false
+			w.bolha.add(id, "ana", "ana@example.org", "I write about coops")
+			w.bolha.mu.Lock()
+			w.bolha.accounts[id].Confirmed, w.bolha.noConfirm = &no, tc.upstream
+			w.bolha.mu.Unlock()
+			p1, p2 := w.login("p1"), w.login("p2")
+			p1.review("bolha-us", id, "info", "Who are you?")
+			mid := w.mail.sent[len(w.mail.sent)-1].MessageID
+			if tc.from != "" {
+				w.srv.inbox = &fakeInbox{done: map[uint32]bool{}, msgs: []Inbound{{UID: 1, MessageID: "a" + id + "@ex", References: []string{mid}, From: tc.from, Body: "Ana, from Recife."}}}
+				w.srv.readReplies(ctx)
+			}
+			if tc.pasted {
+				if _, loc := p1.post("/r/bolha-us/"+id+"/answer", url.Values{"body": {"Ana, from Recife."}}); !strings.Contains(loc, "done=answered") {
+					t.Fatalf("answer: %s", loc)
+				}
+			}
+			if tc.moveTo != "" {
+				w.bolha.mu.Lock()
+				w.bolha.accounts[id].Email = tc.moveTo
+				w.bolha.mu.Unlock()
+			}
+			p1.review("bolha-us", id, "approve", "")
+			loc := p2.review("bolha-us", id, "approve", "")
+			w.bolha.mu.Lock()
+			got := *w.bolha.accounts[id].Confirmed
+			w.bolha.mu.Unlock()
+			want := "done=approved_unconfirmed"
+			if tc.confirmed {
+				want = "done=approved"
+			}
+			if got != tc.confirmed || !strings.HasSuffix(loc, want) {
+				t.Errorf("confirmed=%v, %s", got, loc)
+			}
+			body := w.mail.sent[len(w.mail.sent)-1].Body
+			if strings.Contains(body, "You can sign in now") != tc.confirmed {
+				t.Errorf("e-mail: %s", body)
 			}
 		})
 	}

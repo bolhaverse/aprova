@@ -292,8 +292,11 @@ func (s *Server) checkSignIn(ctx context.Context, sess session, svc *service, q 
 		return
 	}
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	blocks, err := c.SignInBlocks(cctx, actorFor(sess, svc), q.ID)
-	cancel()
+	if err == nil && slices.Contains(blocks, module.BlockEmail) && s.confirmEmail(cctx, sess, svc, q) {
+		blocks, err = c.SignInBlocks(cctx, actorFor(sess, svc), q.ID)
+	}
 	result := "ok"
 	switch {
 	case err != nil:
@@ -307,6 +310,32 @@ func (s *Server) checkSignIn(ctx context.Context, sess session, svc *service, q 
 	}
 	s.auditAlone(ctx, auditEntry{Actor: sess.Who, ActorAcct: sess.Acct, Profile: svc.profile.id, Service: svc.id,
 		RequestID: q.ID, Username: q.Username, Action: "sign_in_check", Detail: strings.Join(blocks, ", "), Result: result, Via: sess.via()})
+}
+
+// confirmEmail confirms the address in the app for a person who already proved it is theirs,
+// by answering what aprova sent there: opening the app's link too would prove nothing new,
+// and people miss that message. It says whether the app took it.
+func (s *Server) confirmEmail(ctx context.Context, sess session, svc *service, q module.Request) bool {
+	c, ok := svc.mod.(module.EmailConfirmer)
+	if !ok {
+		return false
+	}
+	proved, err := s.db.provedEmail(ctx, svc.id, q.ID, emailHash(q.Email))
+	if err != nil {
+		log.Printf("confirm e-mail %s: %v", svc.id, err)
+		return false
+	}
+	if !proved || q.Email == "" {
+		return false
+	}
+	result := "ok"
+	if err = c.ConfirmEmail(ctx, actorFor(sess, svc), q.ID, q.Email); err != nil {
+		log.Printf("confirm e-mail %s: %v", svc.id, err)
+		result = "failed"
+	}
+	s.auditAlone(ctx, auditEntry{Actor: sess.Who, ActorAcct: sess.Acct, Profile: svc.profile.id, Service: svc.id,
+		RequestID: q.ID, Username: q.Username, Action: "confirm_email", Result: result, Via: sess.via()})
+	return err == nil
 }
 
 func (s *Server) handleAct(kind string) authed {

@@ -237,8 +237,36 @@ func (m *mastodon) Get(ctx context.Context, a module.Actor, id string) (module.R
 	return it.request(), it.pending(), nil
 }
 
+// ConfirmEmail marks the e-mail as confirmed, as the button in the instance's moderation
+// pages does. Upstream Mastodon has no API for it: the bolha's fork adds this path, and
+// elsewhere the answer is 404 and the person still has to open the link. The instance
+// refuses (422) when email is not the account's address anymore.
+func (m *mastodon) ConfirmEmail(ctx context.Context, a module.Actor, id, email string) error {
+	if !idPattern.MatchString(id) || email == "" {
+		return module.ErrGone
+	}
+	token, err := m.tokenFor(a)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.base+"/api/v1/admin/accounts/"+id+"/confirm",
+		strings.NewReader(url.Values{"email": {email}}.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return err
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, responseLimit))
+	resp.Body.Close()
+	return status(resp)
+}
+
 // SignInBlocks reads the account again. The instance asks for both the approval and a
-// confirmed e-mail, and has no API to confirm the e-mail for the person.
+// confirmed e-mail.
 func (m *mastodon) SignInBlocks(ctx context.Context, a module.Actor, id string) ([]string, error) {
 	if !idPattern.MatchString(id) {
 		return nil, module.ErrGone

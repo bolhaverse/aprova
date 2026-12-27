@@ -470,6 +470,21 @@ func addComment(ctx context.Context, tx pgx.Tx, st reqState, author ident, autho
 	return err
 }
 
+// provedEmail reports whether the applicant answered, from the address with this hash, a
+// message aprova sent there. takeReply attaches an answer (with no author) only when it cites
+// the random Message-ID and comes from the address asked; an answer pasted by a moderator has
+// an author and proves nothing. With a message to any other address in the request, which
+// address answered is unknown, so nothing is proved.
+func (s *store) provedEmail(ctx context.Context, service, id, hash string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM comments WHERE service = $1 AND request_id = $2 AND kind = $4 AND author_id = '')
+		AND EXISTS (SELECT 1 FROM asked WHERE service = $1 AND request_id = $2 AND email_hash = $3)
+		AND NOT EXISTS (SELECT 1 FROM asked WHERE service = $1 AND request_id = $2 AND email_hash <> $3)`,
+		service, id, hash, kindInfoAnswer).Scan(&ok)
+	return ok, err
+}
+
 func (s *store) comments(ctx context.Context, service, id string) ([]comment, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, round, author_instance, author_id, author_acct, kind, body, at, edited_at FROM comments
 		WHERE service = $1 AND request_id = $2 ORDER BY id`, service, id)

@@ -3,6 +3,14 @@
 All notable changes to aprova. Versions follow [SemVer](https://semver.org/); images are
 published as `registry.gutocarvalho.net/images/aprova:<version>-<build>`.
 
+## 0.34.0 — 2026-12-27
+
+### Added
+- An approval confirms the person's e-mail in the app when they answered, from that address, a message
+  aprova sent them (the welcome e-mail or a question): they no longer need the app's own link, which people
+  missed. Mastodon needs `POST /api/v1/admin/accounts/:id/confirm`, which the bolha's fork has; without it
+  nothing changes and the e-mail still asks them to open the link. The log has a `confirm_email` line.
+
 ## 0.33.0 — 2026-12-27
 
 ### Added

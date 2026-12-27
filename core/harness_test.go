@@ -75,6 +75,7 @@ type instance struct {
 	people     map[string]*person // who each sign-in token is; nil: people
 	clientID   string             // the OAuth app /oauth/token and /oauth/revoke accept
 	exchanged  []url.Values       // /oauth/token requests
+	noConfirm  bool               // upstream Mastodon: no confirm in the API
 	srv        *httptest.Server
 }
 
@@ -203,6 +204,21 @@ func newInstance(t *testing.T, serviceToken string) *instance {
 		a, ok := in.accounts[id]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.PathValue("action") == "confirm" { // the bolha's fork
+			switch {
+			case in.noConfirm:
+				w.WriteHeader(http.StatusNotFound)
+			case !a.Approved || a.Confirmed == nil || *a.Confirmed:
+				w.WriteHeader(http.StatusForbidden)
+			case r.FormValue("email") != a.Email:
+				w.WriteHeader(http.StatusUnprocessableEntity)
+			default:
+				yes := true
+				a.Confirmed = &yes
+				fmt.Fprint(w, `{}`)
+			}
 			return
 		}
 		if a.Approved {

@@ -52,6 +52,15 @@ type SignInCheck interface {
 	SignInBlocks(ctx context.Context, a Actor, id string) ([]string, error)
 }
 
+// EmailConfirmer is optional: a module that can mark an account's e-mail as confirmed.
+// The core calls it only right after approving that same account, and only when the person
+// answered, from that address, a message aprova sent to it.
+type EmailConfirmer interface {
+	// ConfirmEmail must fail when the account's address is no longer email: the person can
+	// change it until it is confirmed.
+	ConfirmEmail(ctx context.Context, a Actor, id, email string) error
+}
+
 // IPMatches is what an app knows about other accounts at one IP.
 type IPMatches struct {
 	// Counts by status: suspended, disabled, silenced, pending, active.
